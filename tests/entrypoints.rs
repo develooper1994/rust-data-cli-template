@@ -542,3 +542,45 @@ fn executable_version_and_package_archive_defaults_follow_cargo() {
 fn bundled_sqlite_is_at_least_3_51_3() {
     assert!(rusqlite::version_number() >= 3_051_003);
 }
+
+#[test]
+#[ignore = "requires Python 3; run with PYTHON_EXAMPLE and --ignored"]
+fn python_example_matches_both_transports() {
+    let python = std::env::var_os("PYTHON_EXAMPLE").expect("set PYTHON_EXAMPLE to Python 3");
+    let fixture = ArchiveFixture::new();
+    fixture.cli(&["update", "examples"]);
+    let db = fixture.db();
+    let snapshot = fs::read(&db).unwrap();
+    let (_server, addr) = start_server(Some(&db));
+    let run_example = |db: &Path, addr: SocketAddr| {
+        Command::new(&python)
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/local_query.py"))
+            .arg(BIN)
+            .arg(db)
+            .arg(addr.port().to_string())
+            .output()
+            .expect("run the documented example")
+    };
+    let output = run_example(&db, addr);
+    assert!(output.status.success(), "{output:?}");
+    let parsed: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(parsed["query"], fixture.cli(PLANNED_DATES));
+    assert_eq!(parsed["status"], fixture.cli(&["status", "--local"]));
+    assert_eq!(fs::read(&db).unwrap(), snapshot);
+
+    let missing = fixture.0.join("missing.sqlite3");
+    let (_missing_server, missing_addr) = start_server(Some(&missing));
+    for (path, address, code) in [
+        (missing.as_path(), addr, "archive_missing:"),
+        (db.as_path(), missing_addr, "HTTP 503: archive_missing"),
+    ] {
+        let output = run_example(path, address);
+        assert!(!output.status.success(), "{output:?}");
+        assert!(output.stdout.is_empty(), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).starts_with(code),
+            "{output:?}"
+        );
+    }
+    assert!(!missing.exists());
+}

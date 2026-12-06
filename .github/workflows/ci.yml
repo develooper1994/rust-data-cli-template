@@ -21,3 +21,8 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --offline --all-targets -- -D warnings
       - run: cargo test --locked --offline
+      - name: Run the documented Python example
+        if: runner.os == 'Linux'
+        env:
+          PYTHON_EXAMPLE: python3
+        run: cargo test --locked --offline --test entrypoints python_example_matches_both_transports -- --ignored

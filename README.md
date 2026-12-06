@@ -34,6 +34,22 @@ binds only to `127.0.0.1`. It is a local adapter, not a public service. Do not
 expose it through a proxy or port forwarding without authentication and
 appropriate limits.
 
+### Python automation
+
+With the demo archive initialized and the loopback server above still running,
+run the [Python standard-library example](docs/local_query.py) in another terminal:
+
+```sh
+python3 docs/local_query.py ./target/debug/rust-data-cli-template ./demo.sqlite3 8080
+```
+
+On Windows use `python` and the `.exe` path. For one-off automation, call
+`cli_json` with an argument list; for repeated reads from a running local
+server, call `http_json`. The example compares parsed query and status JSON
+from both transports. It does not import data, retry HTTP errors, or fall
+back to the upstream source. A missing archive is an error, not an empty
+result. See [OpenAPI](docs/openapi.yml) for the response and error shapes.
+
 ## Contract
 
 | CLI command | HTTP endpoint | Result |
