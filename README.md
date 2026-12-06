@@ -1,38 +1,86 @@
 # Rust Data CLI Template
 
-A small offline-first starter for one local data service exposed through both a CLI and HTTP. The example dataset is an embedded, synthetic fixture. The starter makes no upstream requests and has no credentials, sync tasks, or release pipeline.
+An offline-first starter for a typed local data service shared by a Rust CLI
+and a loopback-only HTTP API. The archive is SQLite, and the only ingestion
+adapter is an embedded synthetic fixture. There are no upstream requests,
+credentials, background sync tasks, or release jobs.
 
 ## Run it
 
-Install [Rust via rustup](https://rustup.rs/). This template pins the toolchain in `rust-toolchain.toml` and dependencies in `Cargo.lock`.
+Install [Rust via rustup](https://rustup.rs/). This template pins the toolchain
+in `rust-toolchain.toml` and dependencies in `Cargo.lock`. A C toolchain is
+needed to build bundled SQLite.
 
 ```sh
 cargo run --locked -- capabilities --format json
-cargo run --locked -- list-examples
-cargo run --locked -- serve --port 8080
+cargo run --locked -- --db ./demo.sqlite3 update examples
+cargo run --locked -- --db ./demo.sqlite3 query examples --symbol ALPHA --from 2025-01-02 --to 2025-01-04 --format json
+cargo run --locked -- --db ./demo.sqlite3 status --format json
+cargo run --locked -- --db ./demo.sqlite3 serve --port 8080
 ```
 
 From another terminal:
 
 ```sh
 curl --fail --silent http://127.0.0.1:8080/v1/capabilities
-curl --fail --silent http://127.0.0.1:8080/v1/examples
+curl --fail --silent 'http://127.0.0.1:8080/v1/datasets/examples?symbol=ALPHA&from=2025-01-02&to=2025-01-04'
+curl --fail --silent http://127.0.0.1:8080/v1/status
 ```
 
-The HTTP listener binds only to `127.0.0.1`. It is a local adapter, not a public service. Do not expose it with a proxy or port forwarding without adding appropriate authentication and limits.
+Pass `--db PATH` before or after the command. It overrides `RUST_DATA_CLI_TEMPLATE_DB`,
+which overrides `rust-data-cli-template.sqlite3` in the working directory.
+Both names follow the Cargo package name after a template fork. The listener
+binds only to `127.0.0.1`. It is a local adapter, not a public service. Do not
+expose it through a proxy or port forwarding without authentication and
+appropriate limits.
 
 ## Contract
 
 | CLI command | HTTP endpoint | Result |
 | --- | --- | --- |
-| `capabilities [--format json]` | `GET /v1/capabilities` | Product name, API version, local read source, dataset IDs and operation IDs |
-| `list-examples` | `GET /v1/examples` | The same example records in both interfaces |
+| `capabilities --format json` | `GET /v1/capabilities` | Product, API version, local source, dataset and operation IDs |
+| `query examples --symbol ALPHA --from YYYY-MM-DD --to YYYY-MM-DD --format json` | `GET /v1/datasets/examples?symbol=ALPHA&from=…&to=…` | Same typed query envelope and rows |
+| `status --format json` | `GET /v1/status` | Covered fixture dates counted and most recent successful ingestion outcome in UTC, if recorded |
+| `update [examples]` | None | Import the fixed fixture into the local archive |
+| `backfill examples --from YYYY-MM-DD --to YYYY-MM-DD` | None | Import an inclusive subset of the fixed fixture |
+| `list-examples` | `GET /v1/examples` | Legacy embedded labels; does not read SQLite |
 
-JSON is the only format. Unknown HTTP paths return 404 and unsupported methods return 405, both with RFC 9457 problem details and a stable `code`. See [OpenAPI](docs/openapi.yml) for response shapes. Both interfaces call the typed service in `src/service.rs`. Keep upstream access and any future synchronization separate from read operations.
+Ordinary reads validate first, then open an existing local archive read-only.
+A missing archive returns `archive_missing`, not an empty archive. For the
+default rollback journal, reads do not create files or write the archive.
+SQLite can manage `-wal` and `-shm` sidecars when reading a live WAL archive.
+A security or storage policy that prohibits sidecar activity should expose a
+separate read-only snapshot, not mark a live archive immutable.
+
+Pass the three query parameters once, in any order, with literal ASCII
+symbol/date values. JSON is the default and only output format.
+Symbols contain 1–16 ASCII letters, digits, underscores or hyphens; the
+reader normalizes letters to uppercase. Dates
+use valid Gregorian `YYYY-MM-DD` years 0001–9999. Ranges are inclusive and at
+most 3,660 days. Rows are ordered by date, limited to 1,000, and never silently
+truncated. HTTP errors use the [OpenAPI](docs/openapi.yml) problem shape and
+its stable `code`. CLI errors exit nonzero, write a short diagnostic to stderr
+and leave stdout empty.
+
+### Synthetic fixture
+
+The fixture observes ALPHA on January 2–4, 2025. It contains a value of 120
+on the 2nd and 135 on the 4th. The 3rd has no row **but was observed**. Thus
+querying just the 3rd has `coverage.state: covered` and `rows: []`; an
+unobserved symbol/range is `unknown`. A range with some but not all dates
+observed is `partial`. Row presence or min/max row dates never establish coverage.
+
+Update and backfill are operator CLI commands, never HTTP operations. Both
+write the synthetic rows, the separately observed coverage and run metadata
+in one transaction. Backfill rejects ranges outside the fixture before opening
+the database. Repeating a successful import leaves rows and coverage unchanged
+and reports `current`; the successful run outcome/time is still recorded anew.
+An error rolls back changes to rows, coverage and prior run metadata. No
+implicit refresh flag or real source is included in the template.
 
 ## Use this template
 
-Choose **Use this template** on GitHub. Rename the package in `Cargo.toml`, then run `cargo check` once to refresh its name in `Cargo.lock`. The binary and reported product name follow the package name. Update the README and replace the fixture with your local read implementation. Do not change `api_version` for a compatible extension. The package starts with `publish = false`; this template does not publish it.
+Choose **Use this template** on GitHub. Rename the package in `Cargo.toml`, then run `cargo check` once to refresh its name in `Cargo.lock`. The binary and reported product name follow the package name. Update the README and use your package-specific archive setting. Replace the adapter in `src/source.rs` and the example row model with your own domain fields. Collect and validate observations before entering `src/archive.rs`'s transaction; keep storage, local reads and the reusable query envelope independent of the source. Do not change `api_version` for a compatible extension. The package starts with `publish = false`; this template does not publish it.
 
 ## Release versions
 
