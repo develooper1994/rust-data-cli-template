@@ -1,0 +1,84 @@
+openapi: 3.0.3
+info:
+  title: Rust Data CLI Template local API
+  version: '1.0.0'
+servers:
+  - url: http://127.0.0.1:8080
+paths:
+  /v1/capabilities:
+    get:
+      operationId: getCapabilities
+      responses:
+        '200':
+          description: Local service capabilities
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Capabilities'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/examples:
+    get:
+      operationId: listExamples
+      responses:
+        '200':
+          description: Synthetic local records
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Example'
+        default:
+          $ref: '#/components/responses/Problem'
+components:
+  responses:
+    Problem:
+      description: RFC 9457 problem details
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Capabilities:
+      type: object
+      required: [product, api_version, read_source, datasets, operations]
+      properties:
+        product:
+          type: string
+        api_version:
+          type: string
+          enum: [v1]
+        read_source:
+          type: string
+          enum: [local]
+        datasets:
+          type: array
+          items:
+            type: string
+        operations:
+          type: array
+          items:
+            type: string
+    Example:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          enum: ['about:blank']
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+          enum: [not_found, method_not_allowed]
