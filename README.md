@@ -34,6 +34,14 @@ JSON is the only format. Unknown HTTP paths return 404 and unsupported methods r
 
 Choose **Use this template** on GitHub. Rename the package in `Cargo.toml`, then run `cargo check` once to refresh its name in `Cargo.lock`. The binary and reported product name follow the package name. Update the README and replace the fixture with your local read implementation. Do not change `api_version` for a compatible extension. The package starts with `publish = false`; this template does not publish it.
 
+## Release versions
+
+Use [Semantic Versioning 2.0.0](https://semver.org/) for library, CLI and service releases, independently of the implementation language. Keep one editable source of the product version (in this Rust template, `package.version` in `Cargo.toml`) and derive or check the binary's reported version, package metadata and release artifacts from it.
+
+- Stable releases use `X.Y.Z` and Git tag `vX.Y.Z`; release candidates use `X.Y.Z-rc.N` and `vX.Y.Z-rc.N`. Python distributions spell the same candidate `X.Y.ZrcN` under [PEP 440](https://packaging.python.org/en/latest/specifications/version-specifiers/).
+- Patch fixes preserve the documented contract; minor releases add compatible behavior; major releases change a stable contract incompatibly. List what is stable: for example, machine-readable CLI output, HTTP schemas and library APIs. Product version, HTTP API version and database migration number are separate.
+- On a project that publishes, check version agreement, package installation and compatibility before tagging. Do not move a published tag or reuse its version for changed artifacts. This template remains non-publishing.
+
 ## Verify
 
 ```sh
