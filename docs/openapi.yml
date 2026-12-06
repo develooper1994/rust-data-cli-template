@@ -31,6 +31,56 @@ paths:
                   $ref: '#/components/schemas/Example'
         default:
           $ref: '#/components/responses/Problem'
+  /v1/datasets/examples:
+    get:
+      operationId: queryExamples
+      description: Read an inclusive interval of up to 3660 days, at most 1000 rows.
+      parameters:
+        - name: symbol
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{1,16}$'
+        - name: from
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/MarketDate'
+        - name: to
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/MarketDate'
+      responses:
+        '200':
+          description: Archived rows and independently observed coverage
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExampleQueryResult'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /v1/status:
+    get:
+      operationId: getStatus
+      responses:
+        '200':
+          description: Local coverage and most recent successful run
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArchiveStatus'
+        '503':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
 components:
   responses:
     Problem:
@@ -68,6 +118,101 @@ components:
           type: string
         label:
           type: string
+    MarketDate:
+      type: string
+      format: date
+    QuerySelector:
+      type: object
+      required: [symbol, from, to]
+      properties:
+        symbol:
+          type: string
+          pattern: '^[A-Z0-9_-]{1,16}$'
+        from:
+          $ref: '#/components/schemas/MarketDate'
+        to:
+          $ref: '#/components/schemas/MarketDate'
+    Coverage:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          description: Independent collection evidence, never inferred from rows
+          enum: [unknown, partial, covered]
+    QueryEnvelope:
+      type: object
+      required: [api_version, dataset, source, query, coverage, rows]
+      properties:
+        api_version:
+          type: string
+          enum: [v1]
+        dataset:
+          type: string
+        source:
+          type: string
+          enum: [local]
+        query:
+          $ref: '#/components/schemas/QuerySelector'
+        coverage:
+          $ref: '#/components/schemas/Coverage'
+        rows:
+          type: array
+          maxItems: 1000
+          items: {}
+    ExampleRow:
+      type: object
+      required: [symbol, date, value]
+      properties:
+        symbol:
+          type: string
+        date:
+          $ref: '#/components/schemas/MarketDate'
+        value:
+          type: integer
+          format: int64
+    ExampleQueryResult:
+      allOf:
+        - $ref: '#/components/schemas/QueryEnvelope'
+        - type: object
+          properties:
+            dataset:
+              type: string
+              enum: [examples]
+            rows:
+              type: array
+              items:
+                $ref: '#/components/schemas/ExampleRow'
+    ArchiveStatus:
+      type: object
+      required: [api_version, dataset, source, coverage_days, last_run]
+      properties:
+        api_version:
+          type: string
+          enum: [v1]
+        dataset:
+          type: string
+          enum: [examples]
+        source:
+          type: string
+          enum: [local]
+        coverage_days:
+          type: integer
+          minimum: 0
+        last_run:
+          type: object
+          nullable: true
+          required: [outcome, at_utc]
+          properties:
+            outcome:
+              type: string
+              enum: [current, updated]
+            at_utc:
+              type: string
+              format: date-time
+    ProblemCode:
+      type: string
+      enum: [not_found, method_not_allowed, invalid_query, archive_missing, archive_error, row_limit]
     Problem:
       type: object
       required: [type, title, status, code]
@@ -80,5 +225,6 @@ components:
         status:
           type: integer
         code:
+          $ref: '#/components/schemas/ProblemCode'
+        detail:
           type: string
-          enum: [not_found, method_not_allowed]
