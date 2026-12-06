@@ -87,6 +87,28 @@ and reports `current`; the successful run outcome/time is still recorded anew.
 An error rolls back changes to rows, coverage and prior run metadata. No
 implicit refresh flag or real source is included in the template.
 
+### Ingestion receipt
+
+Both commands print the same JSON `IngestReceipt` shape: `dataset`,
+`outcome`, `requested_range`, `changed_rows` and `newly_covered_days`.
+The requested date range is inclusive and is `null` when a source has no
+fixed scope. The fixture's default update scope is January 2–4, 2025.
+Counts describe committed changes. Use `0` for a known zero, `null` when a
+count cannot be established.
+
+| Outcome | Meaning | Exit |
+| --- | --- | --- |
+| `current` | Verified no-op, with no changes | 0 |
+| `updated` | All requested work completed, even if a change count is unknown | 0 |
+| `partial` | Some requested work committed or was verified, but some remains unresolved | 1 |
+| `failed` | No work can be credited; prior observations are preserved | 1 |
+
+`partial` and `failed` still print a receipt to stdout before exiting.
+The fixture uses one atomic transaction and only emits `current` or
+`updated`. Invalid input or a storage/program error with no committed work
+still yields a diagnostic on stderr and no receipt. Derived sources should
+only emit a receipt for outcomes they can substantiate.
+
 ## Use this template
 
 Choose **Use this template** on GitHub. Rename the package in `Cargo.toml`, then run `cargo check` once to refresh its name in `Cargo.lock`. The binary and reported product name follow the package name. Update the README and use your package-specific archive setting. Replace the adapter in `src/source.rs` and the example row model with your own domain fields. Collect and validate observations before entering `src/archive.rs`'s transaction; keep storage, local reads and the reusable query envelope independent of the source. Do not change `api_version` for a compatible extension. The package starts with `publish = false`; this template does not publish it.
