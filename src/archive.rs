@@ -33,7 +33,8 @@ pub struct Status {
     api_version: &'static str,
     dataset: &'static str,
     source: &'static str,
-    coverage_days: i64,
+    // None means the archive cannot establish a count; zero is evidence.
+    coverage_days: Option<i64>,
     last_run: Option<Run>,
 }
 
@@ -182,7 +183,7 @@ impl LocalService {
             api_version: API_VERSION,
             dataset: DATASET,
             source: READ_SOURCE,
-            coverage_days,
+            coverage_days: Some(coverage_days),
             last_run,
         })
     }
@@ -233,5 +234,31 @@ impl LocalService {
             changed_rows,
             newly_covered_days,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_serializes_unknown_and_zero_separately() {
+        let status = Status {
+            api_version: API_VERSION,
+            dataset: DATASET,
+            source: READ_SOURCE,
+            coverage_days: None,
+            last_run: None,
+        };
+        let unknown = serde_json::to_value(&status).unwrap();
+        assert_eq!(unknown.get("coverage_days"), Some(&serde_json::Value::Null));
+        assert_eq!(unknown.get("last_run"), Some(&serde_json::Value::Null));
+
+        let zero = serde_json::to_value(Status {
+            coverage_days: Some(0),
+            ..status
+        })
+        .unwrap();
+        assert_eq!(zero["coverage_days"], 0);
     }
 }

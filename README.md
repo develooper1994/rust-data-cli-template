@@ -15,7 +15,7 @@ needed to build bundled SQLite.
 cargo run --locked -- capabilities --format json
 cargo run --locked -- --db ./demo.sqlite3 update examples
 cargo run --locked -- --db ./demo.sqlite3 query examples --symbol ALPHA --from 2025-01-02 --to 2025-01-04 --format json
-cargo run --locked -- --db ./demo.sqlite3 status --format json
+cargo run --locked -- --db ./demo.sqlite3 status --local --format json
 cargo run --locked -- --db ./demo.sqlite3 serve --port 8080
 ```
 
@@ -40,7 +40,7 @@ appropriate limits.
 | --- | --- | --- |
 | `capabilities --format json` | `GET /v1/capabilities` | Product, API version, local source, dataset and operation IDs |
 | `query examples --symbol ALPHA --from YYYY-MM-DD --to YYYY-MM-DD --format json` | `GET /v1/datasets/examples?symbol=ALPHA&from=…&to=…` | Same typed query envelope and rows |
-| `status --format json` | `GET /v1/status` | Covered fixture dates counted and most recent successful ingestion outcome in UTC, if recorded |
+| `status [--local] [--format json]` | `GET /v1/status` | Count from explicit coverage evidence and latest trustworthy completed ingestion in UTC, if available |
 | `update [examples]` | None | Import the fixed fixture into the local archive |
 | `backfill examples --from YYYY-MM-DD --to YYYY-MM-DD` | None | Import an inclusive subset of the fixed fixture |
 | `list-examples` | `GET /v1/examples` | Legacy embedded labels; does not read SQLite |
@@ -61,6 +61,15 @@ most 3,660 days. Rows are ordered by date, limited to 1,000, and never silently
 truncated. HTTP errors use the [OpenAPI](docs/openapi.yml) problem shape and
 its stable `code`. CLI errors exit nonzero, write a short diagnostic to stderr
 and leave stdout empty.
+
+Status is always local and read-only. `--local` is an optional alias, not a
+filter or a refresh; it can appear before or after `--format json`.
+`coverage_days: 0` means an authoritative count of zero, while
+`coverage_days: null` means the archive cannot establish a count. The starter
+counts explicit observations (an empty, uninitialized archive reports zero).
+Do not use row presence, minimum/maximum row dates or a watermark alone as
+coverage evidence. Keep `last_run: null` when no trustworthy completed run
+for the reported dataset was recorded.
 
 ### Synthetic fixture
 
