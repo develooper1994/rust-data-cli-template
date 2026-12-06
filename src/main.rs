@@ -226,7 +226,7 @@ fn run() -> AppResult<()> {
                     "  capabilities [--format json]\n",
                     "  list-examples\n",
                     "  query examples --symbol SYMBOL --from YYYY-MM-DD --to YYYY-MM-DD [--format json]\n",
-                    "  status --format json\n",
+                    "  status [--local] [--format json]\n",
                     "  update [examples]\n",
                     "  backfill examples --from YYYY-MM-DD --to YYYY-MM-DD\n",
                     "  serve [--port PORT]\n",
@@ -244,7 +244,11 @@ fn run() -> AppResult<()> {
             let query = cli_query(dataset, flags)?;
             print_json(&service.query(query)?)
         }
-        ["status"] | ["status", "--format", "json"] => print_json(&service.status()?),
+        ["status"]
+        | ["status", "--local"]
+        | ["status", "--format", "json"]
+        | ["status", "--local", "--format", "json"]
+        | ["status", "--format", "json", "--local"] => print_json(&service.status()?),
         ["update"] => print_json(&service.update(DATASET, None)?),
         ["update", dataset] => print_json(&service.update(dataset, None)?),
         ["backfill", dataset, "--from", from, "--to", to] => {

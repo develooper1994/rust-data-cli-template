@@ -302,6 +302,13 @@ fn canonical_parity_and_no_archive_writes() {
         .as_str()
         .unwrap()
         .ends_with('Z'));
+    for args in [
+        &["status", "--local"][..],
+        &["status", "--local", "--format", "json"][..],
+        &["status", "--format", "json", "--local"][..],
+    ] {
+        assert_eq!(fixture.cli(args), status);
+    }
     assert_eq!(http(addr, "GET", "/v1/status"), (200, status));
     assert_eq!(http(addr, "POST", QUERY_PATH).0, 405);
     assert_eq!(http(addr, "POST", "/v1/status").0, 405);
@@ -382,7 +389,10 @@ fn covered_empty_partial_and_unknown_are_not_conflated() {
     assert_eq!(empty["coverage"]["state"], "unknown");
     assert_eq!(empty["rows"], json!([]));
     assert_eq!(http(addr, "GET", QUERY_PATH), (200, empty));
-    assert_eq!(fixture.cli(&["status"])["last_run"], Value::Null);
+    let status = fixture.cli(&["status", "--local"]);
+    assert_eq!(status["coverage_days"], 0);
+    assert_eq!(status.get("last_run"), Some(&Value::Null));
+    assert_eq!(http(addr, "GET", "/v1/status"), (200, status));
     assert_eq!(fs::read(fixture.db()).unwrap(), empty_bytes);
 
     let written = fixture.cli(&[

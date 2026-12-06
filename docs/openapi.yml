@@ -199,9 +199,12 @@ components:
         coverage_days:
           type: integer
           minimum: 0
+          nullable: true
+          description: Count from explicit coverage evidence; zero is known zero and null means unknown.
         last_run:
           type: object
           nullable: true
+          description: Most recent trustworthy completed ingestion for this dataset, or null if absent.
           required: [outcome, at_utc]
           properties:
             outcome:
