@@ -1,5 +1,5 @@
 //! The replaceable, offline fixture adapter. It never opens the archive.
-use crate::service::{days, LocalError, DATASET};
+use crate::service::{days, IngestRange, LocalError, DATASET};
 
 pub(crate) struct Observation {
     pub symbol: &'static str,
@@ -15,10 +15,10 @@ const FIXTURE: [(&str, Option<i64>); 3] = [
     ("2025-01-04", Some(135)),
 ];
 
-pub(crate) fn collect(
+pub(crate) fn collect<'a>(
     dataset: &str,
-    range: Option<(&str, &str)>,
-) -> Result<Vec<Observation>, LocalError> {
+    range: Option<(&'a str, &'a str)>,
+) -> Result<(IngestRange<'a>, Vec<Observation>), LocalError> {
     if dataset != DATASET {
         return Err(LocalError::NotFound);
     }
@@ -29,7 +29,7 @@ pub(crate) fn collect(
     if from < start || to > end {
         return Err(LocalError::Input);
     }
-    Ok(FIXTURE
+    let observations = FIXTURE
         .into_iter()
         .filter(|(day, _)| (from..=to).contains(day))
         .map(|(day, value)| Observation {
@@ -37,5 +37,6 @@ pub(crate) fn collect(
             day,
             value,
         })
-        .collect())
+        .collect();
+    Ok((IngestRange { from, to }, observations))
 }

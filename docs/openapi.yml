@@ -213,6 +213,37 @@ components:
             at_utc:
               type: string
               format: date-time
+    IngestReceipt:
+      type: object
+      description: CLI-only receipt; no HTTP endpoint performs ingestion.
+      required: [dataset, outcome, requested_range, changed_rows, newly_covered_days]
+      properties:
+        dataset:
+          type: string
+        outcome:
+          type: string
+          enum: [current, updated, partial, failed]
+          description: Known no-op, complete, some credited with unresolved work, or none credited.
+        requested_range:
+          type: object
+          nullable: true
+          description: Inclusive requested date scope or null when no fixed range exists.
+          required: [from, to]
+          properties:
+            from:
+              $ref: '#/components/schemas/MarketDate'
+            to:
+              $ref: '#/components/schemas/MarketDate'
+        changed_rows:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: Count of committed row changes, or null when unknown.
+        newly_covered_days:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: Count of newly recorded covered days, or null when unknown.
     ProblemCode:
       type: string
       enum: [not_found, method_not_allowed, invalid_query, archive_missing, archive_error, row_limit]

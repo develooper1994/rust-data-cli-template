@@ -237,7 +237,8 @@ fn canonical_parity_and_no_archive_writes() {
     assert_eq!(
         updated,
         json!({
-            "dataset":"examples", "outcome":"updated", "changed_rows":2, "newly_covered_days":3
+            "dataset":"examples", "outcome":"updated", "changed_rows":2, "newly_covered_days":3,
+            "requested_range":{"from":"2025-01-02","to":"2025-01-04"}
         })
     );
 
@@ -320,7 +321,8 @@ fn canonical_parity_and_no_archive_writes() {
     assert_eq!(
         repeated,
         json!({
-            "dataset":"examples", "outcome":"current", "changed_rows":0, "newly_covered_days":0
+            "dataset":"examples", "outcome":"current", "changed_rows":0, "newly_covered_days":0,
+            "requested_range":{"from":"2025-01-02","to":"2025-01-04"}
         })
     );
     assert_eq!(fixture.cli(PLANNED_DATES), query);
@@ -395,16 +397,28 @@ fn covered_empty_partial_and_unknown_are_not_conflated() {
     assert_eq!(http(addr, "GET", "/v1/status"), (200, status));
     assert_eq!(fs::read(fixture.db()).unwrap(), empty_bytes);
 
-    let written = fixture.cli(&[
+    let backfill = [
         "backfill",
         "examples",
         "--from",
         "2025-01-03",
         "--to",
         "2025-01-03",
-    ]);
-    assert_eq!(written["changed_rows"], 0);
-    assert_eq!(written["newly_covered_days"], 1);
+    ];
+    assert_eq!(
+        fixture.cli(&backfill),
+        json!({
+            "dataset":"examples", "outcome":"updated", "changed_rows":0,
+            "newly_covered_days":1, "requested_range":{"from":"2025-01-03","to":"2025-01-03"}
+        })
+    );
+    assert_eq!(
+        fixture.cli(&backfill),
+        json!({
+            "dataset":"examples", "outcome":"current", "changed_rows":0,
+            "newly_covered_days":0, "requested_range":{"from":"2025-01-03","to":"2025-01-03"}
+        })
+    );
     let only = fixture.query("ALPHA", "2025-01-03", "2025-01-03");
     assert_eq!(only["coverage"]["state"], "covered");
     assert_eq!(only["rows"], json!([]));

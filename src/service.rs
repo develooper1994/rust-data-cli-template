@@ -163,18 +163,88 @@ fn date_ordinal(s: &str) -> Option<i64> {
     )
 }
 
+#[derive(Serialize)]
+pub(crate) struct IngestRange<'a> {
+    pub from: &'a str,
+    pub to: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum IngestOutcome {
+    Current,
+    Updated,
+    Partial,
+    Failed,
+}
+
+#[derive(Serialize)]
+pub struct IngestReceipt<'a> {
+    dataset: &'static str,
+    outcome: IngestOutcome,
+    requested_range: Option<IngestRange<'a>>,
+    changed_rows: Option<usize>,
+    newly_covered_days: Option<usize>,
+}
+
+impl<'a> IngestReceipt<'a> {
+    // Count only committed or explicitly verified work as credited.
+    pub(crate) fn from_progress(
+        requested_range: Option<IngestRange<'a>>,
+        credited: usize,
+        unresolved: bool,
+        changed_rows: Option<usize>,
+        newly_covered_days: Option<usize>,
+    ) -> Self {
+        let outcome = if unresolved {
+            if credited == 0 {
+                IngestOutcome::Failed
+            } else {
+                IngestOutcome::Partial
+            }
+        } else if changed_rows == Some(0) && newly_covered_days == Some(0) {
+            IngestOutcome::Current
+        } else {
+            IngestOutcome::Updated
+        };
+        Self {
+            dataset: DATASET,
+            outcome,
+            requested_range,
+            changed_rows,
+            newly_covered_days,
+        }
+    }
+
+    pub(crate) fn outcome(&self) -> &'static str {
+        match self.outcome {
+            IngestOutcome::Current => "current",
+            IngestOutcome::Updated => "updated",
+            IngestOutcome::Partial => "partial",
+            IngestOutcome::Failed => "failed",
+        }
+    }
+
+    pub(crate) fn exit_status(&self) -> u8 {
+        match self.outcome {
+            IngestOutcome::Current | IngestOutcome::Updated => 0,
+            IngestOutcome::Partial | IngestOutcome::Failed => 1,
+        }
+    }
+}
+
 impl LocalService {
     pub fn new(db: PathBuf) -> Self {
         Self { db }
     }
 
-    pub fn update(
+    pub fn update<'a>(
         &self,
         dataset: &str,
-        range: Option<(&str, &str)>,
-    ) -> Result<crate::archive::Update, LocalError> {
-        let observations = crate::source::collect(dataset, range)?;
-        self.write_observations(&observations)
+        range: Option<(&'a str, &'a str)>,
+    ) -> Result<IngestReceipt<'a>, LocalError> {
+        let (requested_range, observations) = crate::source::collect(dataset, range)?;
+        self.write_observations(requested_range, &observations)
     }
 
     pub fn capabilities(&self) -> Capabilities {
@@ -208,7 +278,43 @@ impl LocalService {
 
 #[cfg(test)]
 mod tests {
-    use super::days;
+    use super::{days, IngestRange, IngestReceipt};
+    use serde_json::json;
+
+    #[test]
+    fn receipt_reports_progress_and_exit_status_independently_of_nullable_counts() {
+        let scope = IngestRange {
+            from: "2025-01-02",
+            to: "2025-01-04",
+        };
+        let partial = IngestReceipt::from_progress(Some(scope), 1, true, None, Some(0));
+        assert_eq!(partial.exit_status(), 1);
+        assert_eq!(
+            serde_json::to_value(partial).unwrap(),
+            json!({
+                "dataset": "examples", "outcome": "partial",
+                "requested_range": {"from": "2025-01-02", "to": "2025-01-04"},
+                "changed_rows": null, "newly_covered_days": 0
+            })
+        );
+
+        let failed = IngestReceipt::from_progress(None, 0, true, Some(0), None);
+        assert_eq!(failed.exit_status(), 1);
+        assert_eq!(
+            serde_json::to_value(failed).unwrap(),
+            json!({
+                "dataset": "examples", "outcome": "failed", "requested_range": null,
+                "changed_rows": 0, "newly_covered_days": null
+            })
+        );
+
+        let updated = IngestReceipt::from_progress(None, 1, false, None, None);
+        assert_eq!(updated.exit_status(), 0);
+        assert_eq!(serde_json::to_value(updated).unwrap()["outcome"], "updated");
+        let current = IngestReceipt::from_progress(None, 1, false, Some(0), Some(0));
+        assert_eq!(current.exit_status(), 0);
+        assert_eq!(serde_json::to_value(current).unwrap()["outcome"], "current");
+    }
 
     #[test]
     fn inclusive_calendar_days() {

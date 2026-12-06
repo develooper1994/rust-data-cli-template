@@ -1,4 +1,6 @@
-use crate::service::{LocalError, LocalService, Query, API_VERSION, DATASET, READ_SOURCE};
+use crate::service::{
+    IngestRange, IngestReceipt, LocalError, LocalService, Query, API_VERSION, DATASET, READ_SOURCE,
+};
 use crate::source::Observation;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Transaction};
 use serde::Serialize;
@@ -42,14 +44,6 @@ pub struct Status {
 pub struct Run {
     outcome: String,
     at_utc: String,
-}
-
-#[derive(Serialize)]
-pub struct Update {
-    dataset: &'static str,
-    outcome: &'static str,
-    changed_rows: usize,
-    newly_covered_days: usize,
 }
 
 fn archive_initialized(db: &Connection) -> Result<bool, LocalError> {
@@ -188,10 +182,11 @@ impl LocalService {
         })
     }
 
-    pub(crate) fn write_observations(
+    pub(crate) fn write_observations<'a>(
         &self,
+        requested_range: IngestRange<'a>,
         observations: &[Observation],
-    ) -> Result<Update, LocalError> {
+    ) -> Result<IngestReceipt<'a>, LocalError> {
         let mut db = Connection::open_with_flags(
             &self.db,
             OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE,
@@ -216,24 +211,21 @@ impl LocalService {
                 params![observation.symbol, observation.day],
             )?;
         }
-        let outcome = if changed_rows + newly_covered_days == 0 {
-            "current"
-        } else {
-            "updated"
-        };
+        let receipt = IngestReceipt::from_progress(
+            Some(requested_range),
+            observations.len(),
+            false,
+            Some(changed_rows),
+            Some(newly_covered_days),
+        );
         tx.execute(
             "INSERT INTO example_last_run(singleton, outcome, at_utc)
              VALUES (1, ?1, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
              ON CONFLICT(singleton) DO UPDATE SET outcome = excluded.outcome, at_utc = excluded.at_utc",
-            [outcome],
+            [receipt.outcome()],
         )?;
         tx.commit()?;
-        Ok(Update {
-            dataset: DATASET,
-            outcome,
-            changed_rows,
-            newly_covered_days,
-        })
+        Ok(receipt)
     }
 }
 

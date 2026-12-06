@@ -3,11 +3,12 @@ mod service;
 mod source;
 
 use serde::Serialize;
-use service::{LocalError, LocalService, Query, DATASET};
+use service::{IngestReceipt, LocalError, LocalService, Query, DATASET};
 use std::error::Error;
 use std::io::{self, Write};
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::path::PathBuf;
+use std::process::ExitCode;
 use tiny_http::{Header, Method, Response, Server};
 
 type AppResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
@@ -210,7 +211,13 @@ fn db_arg(args: &[String]) -> Result<(PathBuf, Vec<&str>), LocalError> {
     Ok((path, rest))
 }
 
-fn run() -> AppResult<()> {
+fn print_receipt(receipt: IngestReceipt<'_>) -> AppResult<ExitCode> {
+    print_json(&receipt)?;
+    io::stdout().flush()?;
+    Ok(ExitCode::from(receipt.exit_status()))
+}
+
+fn run() -> AppResult<ExitCode> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (db, args) = db_arg(&args)?;
     let service = LocalService::new(db);
@@ -249,20 +256,24 @@ fn run() -> AppResult<()> {
         | ["status", "--format", "json"]
         | ["status", "--local", "--format", "json"]
         | ["status", "--format", "json", "--local"] => print_json(&service.status()?),
-        ["update"] => print_json(&service.update(DATASET, None)?),
-        ["update", dataset] => print_json(&service.update(dataset, None)?),
+        ["update"] => return print_receipt(service.update(DATASET, None)?),
+        ["update", dataset] => return print_receipt(service.update(dataset, None)?),
         ["backfill", dataset, "--from", from, "--to", to] => {
-            print_json(&service.update(dataset, Some((from, to)))?)
+            return print_receipt(service.update(dataset, Some((from, to)))?)
         }
         ["serve"] => serve(DEFAULT_PORT, &service),
         ["serve", "--port", port] => serve(port.parse()?, &service),
         _ => Err("invalid arguments; try --help".into()),
-    }
+    }?;
+    Ok(ExitCode::SUCCESS)
 }
 
-fn main() {
-    if let Err(error) = run() {
-        eprintln!("{error}");
-        std::process::exit(1);
+fn main() -> ExitCode {
+    match run() {
+        Ok(status) => status,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
     }
 }
