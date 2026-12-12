@@ -35,7 +35,8 @@ The Rust binary matrix builds and runs --help and --version natively on Linux
 (x86_64 and ARM64), macOS (Intel and Apple Silicon) and Windows (x86_64).
 Linux tarballs use the Ubuntu 24.04 host ABI, not a manylinux portability
 promise. Binary-only consumers can download each archive. A GitHub Release
-includes a SHA256SUMS manifest.
+includes a SHA256SUMS manifest. The preview also downloads the five archives,
+checks their contents, and produces a verified bundle without publishing.
 
 | Repository variable | Purpose |
 | --- | --- |
@@ -51,7 +52,8 @@ includes a SHA256SUMS manifest.
 
 Create deployment environments named github-release, crates-io and pypi for
 the destinations you enable. Restrict environments and tag creation to your
-release operators. Keep all variables unset in the template repository.
+release operators. The publish job rechecks the remote tag against the built
+commit immediately before creating the release. Keep all variables unset in the template repository.
 Registry publication follows a successful GitHub Release; the jobs are not a
 cross-registry transaction. If a registry fails, fix the problem and re-run the
 failed job rather than moving the tag or trying to overwrite a published release.
