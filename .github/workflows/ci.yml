@@ -1,28 +1,98 @@
 name: CI
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+  schedule:
+    - cron: '32 4 * * 1'
 
 permissions:
   contents: read
 
+concurrency:
+  group: rust-ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' && github.ref_type == 'branch' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+
 jobs:
-  check:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  quality:
+    if: github.event_name != 'schedule'
+    name: Formatting, Clippy and docs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install 1.85.1 --profile minimal --component rustfmt --component clippy
-      - run: cargo fetch --locked
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.event_name == 'push' && github.ref_name == github.event.repository.default_branch }}
       - run: cargo fmt --all -- --check
-      - run: cargo clippy --locked --offline --all-targets -- -D warnings
-      - run: cargo test --locked --offline
-      - name: Run the documented Python example
-        if: runner.os == 'Linux'
+      - run: python3 -m unittest discover -s scripts/ci
+      - run: cargo fetch --locked
+      - run: cargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings
+      - run: cargo doc --locked --offline --no-deps --workspace --all-features
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  test:
+    if: github.event_name != 'schedule'
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.event_name == 'push' && github.ref_name == github.event.repository.default_branch }}
+      - run: cargo fetch --locked
+      - run: cargo test --locked --offline --workspace --all-features
+      - name: Test the documented Python example
+        if: runner.os == 'Linux' && vars.RUST_SKIP_TEMPLATE_EXAMPLE != 'true' && hashFiles('tests/entrypoints.rs') != ''
         env:
           PYTHON_EXAMPLE: python3
         run: cargo test --locked --offline --test entrypoints python_example_matches_both_transports -- --ignored
+
+  msrv:
+    if: github.event_name != 'schedule'
+    name: Minimum supported Rust
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          msrv=$(cargo metadata --format-version 1 --locked --no-deps | python3 scripts/ci/release.py msrv)
+          rustup toolchain install "$msrv" --profile minimal --no-self-update
+          cargo "+$msrv" fetch --locked
+          cargo "+$msrv" test --workspace --all-features --locked --offline
+
+  audit:
+    name: RustSec audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+        with:
+          tool: cargo-audit@0.22.1
+      - run: cargo audit --deny yanked

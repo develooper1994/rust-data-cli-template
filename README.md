@@ -147,3 +147,9 @@ cargo test --locked --offline
 ```
 
 After fetching dependencies, the tests use only subprocesses and an ephemeral loopback port. GitHub Actions runs them on Linux, macOS, and Windows.
+
+## CI/CD
+
+See [CI/CD setup and release checklist](docs/CI-CD.md) for test coverage,
+manual preview builds, and opt-in publishing. New repositories never publish
+by default.
