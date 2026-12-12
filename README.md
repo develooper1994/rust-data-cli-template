@@ -153,3 +153,8 @@ After fetching dependencies, the tests use only subprocesses and an ephemeral lo
 See [CI/CD setup and release checklist](docs/CI-CD.md) for test coverage,
 manual preview builds, and opt-in publishing. New repositories never publish
 by default.
+
+## License
+
+The template source and documentation are available under the [MIT License](LICENSE).
+Bundled and downloaded dependencies retain their own licenses.
